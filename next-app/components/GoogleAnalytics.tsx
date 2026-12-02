@@ -29,6 +29,8 @@ export function GoogleAnalytics() {
           function gtag(){dataLayer.push(arguments);}
           gtag('js', new Date());
           gtag('config', '${GA_MEASUREMENT_ID}');
+          // 조경준님 GA4 계정(jun160022) 속성 — 2026-12-02 추가
+          gtag('config', 'G-SP48FFRVBS');
         `}
       </Script>
     </>
