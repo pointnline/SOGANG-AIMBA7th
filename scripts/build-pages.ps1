@@ -7,10 +7,10 @@ $nextApp = Join-Path $repoRoot "next-app"
 # Vol  : data.ts ISSUE_CONTENTS 의 vol 값과 일치해야 함
 # Iso  : 발간일(YYYYMMDD) → issues/vol_<Iso>.html
 $issues = @(
+  @{ Vol = 28; Iso = "20261207" },
   @{ Vol = 27; Iso = "20261123" },
   @{ Vol = 26; Iso = "20261109" },
-  @{ Vol = 25; Iso = "20261012" },
-  @{ Vol = 24; Iso = "20260928" }
+  @{ Vol = 25; Iso = "20261012" }
 )
 
 $latest = $issues[0]

@@ -1,0 +1,825 @@
+// SOGANG AIMBA 7th — AI 이벤트 레이더 데이터 소스 (독립 파일)
+//
+// ⚠️ 이 파일은 /radar 커맨드(크론)가 통째로 재생성하는 "생성물"이다.
+//    수기 편집보다, 다음 수집 사이클에서 자동 갱신되는 것을 기본으로 한다.
+//    스키마(인터페이스)만 안정적으로 유지하고, RADAR_EVENTS 배열은 교체된다.
+//
+// 검증 상태(verified):
+//   "verified"  = 링크 HTTP 200 + 날짜·장소·주최 교차확인 완료 (풀검증 통과)
+//   "link-ok"   = 링크 도달 확인, 메타 교차검증 일부 미완
+//   "seed"      = 베리해피독 수집분, 자동검증 전 (초기 시드)
+//   "failed"    = 검증 실패 — 화면에 [미검증] 경고와 함께 노출
+//
+// 큐레이션(curate):  pick=추천 / watch=관심 / exclude=제외(저품질·홍보성)
+// 조전무 시간대(jjFlag): weekday-work=평일 업무시간(⚠️) / weekday-eve=평일 저녁 / weekend=주말
+
+export type RadarTier = 1 | 2 | 3 | 4;
+export type RadarVerified = "verified" | "link-ok" | "seed" | "failed";
+export type RadarCurate = "pick" | "watch" | "exclude";
+export type RadarRegion = "서울" | "수도권" | "온라인";
+export type RadarPriceType = "free" | "paid" | "approval" | "split" | "unknown";
+export type RadarLinkType = "official" | "registration" | "partner" | "community";
+export type RadarJjFlag = "weekday-work" | "weekday-eve" | "weekend" | "multi";
+
+export interface RadarEvent {
+  id: string;
+  title: string;
+  date: string; // ISO 시작일 YYYY-MM-DD
+  dateEnd?: string; // 다일 행사 종료일
+  dateLabel: string; // 화면 표기 "2026-06-06(토) 10:00"
+  recurring?: string; // 반복 행사 표기 "매주 금 19:00"
+  venue: string; // 장소
+  region: RadarRegion;
+  host: string; // 주최
+  price: string; // 화면 표기 "무료" / "20,000원" / "유료(승인제)"
+  priceType: RadarPriceType;
+  link: string;
+  linkType: RadarLinkType;
+  point: string; // 한 줄 포인트
+  tier: RadarTier; // 실무가치 1(최상)~4
+  category: string; // 에이전트 / 빅테크 / 정책 / 전시 / 네트워킹 / 교육
+  verified: RadarVerified;
+  verifyNote?: string;
+  jjFlag: RadarJjFlag; // 조전무 참석 시간대
+  curate: RadarCurate;
+  excludeReason?: string;
+}
+
+export interface RadarMeta {
+  generated: string; // 생성일
+  baseDate: string; // 기준일(향후 N일의 시작점)
+  rangeDays: number; // 탐색 범위(일)
+  source: string;
+  total: number;
+  pickCount: number;
+  excludeCount: number;
+}
+
+// 실무가치 티어 정의 (정렬·뱃지에 사용)
+export const RADAR_TIERS: Record<RadarTier, { label: string; desc: string; color: string }> = {
+  1: { label: "T1 · 에이전트/개발", desc: "AI 에이전트·개발자동화 직접 관련", color: "#8B0029" },
+  2: { label: "T2 · 빅테크/모델사", desc: "빅테크·모델사·클라우드 공식 행사", color: "#a07f47" },
+  3: { label: "T3 · 투자/정책/산업", desc: "투자·정책·산업 인사이트 가치", color: "#3d342d" },
+  4: { label: "T4 · 네트워킹", desc: "커뮤니티 네트워킹 가치", color: "#6b5e54" },
+};
+
+export const RADAR_EVENTS: RadarEvent[] = [
+  // ───────────── TIER 1 · 에이전트/개발 ─────────────
+  {
+    id: "replit-self-driving-company-1203",
+    title: "Become a self-driving company + workshop (Dev Korea × Replit)",
+    date: "2026-12-03",
+    dateLabel: "2026-12-03(목) 18:30–21:00",
+    venue: "MARU180 지하 1층 이벤트홀(역삼로 180), 서울 강남 역삼",
+    region: "서울",
+    host: "Dev Korea · Replit",
+    price: "무료(선착순, 잔여 6석)",
+    priceType: "free",
+    link: "https://dev-korea.com/events/replit-self-driving-company-december-2026",
+    linkType: "official",
+    point: "Replit으로 작은 팀용 업무 도구를 1시간 안에 만들어 배포까지 해 보는 저녁 워크숍이다. 참가자에게 Replit 구독권을 준다. 코딩 경험이 적어도 딜 관리 도구 같은 사내 앱을 직접 만들어 볼 기회다.",
+    tier: 1,
+    category: "빌드",
+    verified: "verified",
+    verifyNote: "Dev Korea 공식 페이지 재확인(HTTP 200, 2026-11-30) — 12/3 18:30–21:00·MARU180 B1 Event Hall(역삼로 180) 그대로. Luma(luma.com/aume0sxi) 기준 잔여 6석, 대기 신청 가능",
+    jjFlag: "weekday-eve",
+    curate: "pick",
+  },
+  {
+    id: "agentops-handson-workshop-1205",
+    title: "AgentOps - 에이전트 최적화 핸즈온 워크샵",
+    date: "2026-12-05",
+    dateLabel: "2026-12-05(토) 12:00–17:00",
+    venue: "한국마이크로소프트 13층(종로1길 50), 서울 종로",
+    region: "서울",
+    host: "Microsoft 커뮤니티 이벤트",
+    price: "무료(30명 한정)",
+    priceType: "free",
+    link: "https://ticketa.co/event/275yzszz",
+    linkType: "registration",
+    point: "만들어 둔 AI 에이전트의 성능을 측정하고 단계적으로 끌어올리는 방법을 토요일 반나절 실습으로 배운다. Microsoft Foundry와 GitHub Copilot을 쓴다. 노트북과 Azure 구독을 준비해야 한다.",
+    tier: 1,
+    category: "에이전트",
+    verified: "verified",
+    verifyNote: "티켓타코 페이지 재확인(HTTP 200, 2026-11-30) — JSON-LD 12/5 12:00–17:00·한국마이크로소프트 13층·무료·30명 한정 그대로, 신청 가능. 접수 마감 12/4 23:59는 dev-event 목록 기준",
+    jjFlag: "weekend",
+    curate: "pick",
+  },
+  {
+    id: "dify-agent-workshop-seoul-1205",
+    title: "Dify 서울 워크숍: Dify New Agent로 나만의 AI 에이전트 직접 만들기",
+    date: "2026-12-05",
+    dateLabel: "2026-12-05(토) 13:30–17:00 (입장 13:00)",
+    venue: "토즈 모임센터 선릉삼성점 9층(테헤란로70길 14-8), 서울 강남",
+    region: "서울",
+    host: "Dify 팀(LangGenius)",
+    price: "무료(신청 심사, 40명 내외)",
+    priceType: "approval",
+    link: "https://luma.com/9nt6qguj",
+    linkType: "registration",
+    point: "노코드 AI 도구 Dify의 새 에이전트로 반복 업무를 대신할 에이전트를 설계하고 실행·게시까지 해 보는 토요일 실습이다. 『Dify AI, 코드 없는 미래』 저자가 강사다. 입문자는 신청이 거절될 수 있고 노트북과 Dify 계정이 필요하다.",
+    tier: 1,
+    category: "에이전트",
+    verified: "verified",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/5 13:30–17:00(13:00 입장)·토즈 모임센터 선릉삼성점 9층(테헤란로70길 14-8)·무료·설문 심사 선정·40명 내외·강사·준비물 확인. Luma 잔여 표시 55석",
+    jjFlag: "weekend",
+    curate: "pick",
+  },
+  {
+    id: "codex-community-hackathon-suwon-1205",
+    title: "Codex Community Hackathon – Suwon",
+    date: "2026-12-05",
+    dateLabel: "2026-12-05(토) 12:30–19:00",
+    venue: "파티앤스터디 광교경기대(상세 주소는 승인 후 공개), 경기 수원",
+    region: "수도권",
+    host: "Codex 앰배서더(커뮤니티 주최, OpenAI 공식 행사 아님)",
+    price: "무료(승인제, 매진·대기 신청만 가능)",
+    priceType: "approval",
+    link: "https://luma.com/hwl5f9xx",
+    linkType: "community",
+    point: "코딩 에이전트 Codex로 각자 아이디어를 직접 만들어 발표하는 토요일 커뮤니티 해커톤이다. 1시간 Codex 개발 교육 뒤 2시간 30분 자유 개발이 이어지고 상위 3작에 OpenAI API 크레딧을 준다. 지금은 매진이라 대기 신청만 된다.",
+    tier: 1,
+    category: "빌드",
+    verified: "link-ok",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/5 12:30–19:00·장소명 '파티앤스터디 광교경기대'(Luma 지역 표기 Suwon)·무료·승인제·약 50명·매진+대기 신청 확인. 상세 주소는 승인 전 비공개. 페이지에 'OpenAI 공식 행사 아님' 명시",
+    jjFlag: "weekend",
+    curate: "watch",
+  },
+  {
+    id: "devfest-seoul-2026-1206",
+    title: "Devfest Seoul 2026 (GDG Seoul)",
+    date: "2026-12-06",
+    dateLabel: "2026-12-06(일) 13:00–17:00",
+    venue: "한국과학기술회관(테헤란로7길 22), 서울 강남 역삼",
+    region: "서울",
+    host: "GDG Seoul",
+    price: "15,000원(신청 ~12/6 12:00, 커피챗 포함권은 마감)",
+    priceType: "paid",
+    link: "https://event-us.kr/gdgseoul/event/140782",
+    linkType: "registration",
+    point: "구글 개발자 커뮤니티 GDG Seoul의 연례 개발자 축제로 '에이전트 시대'가 주제다. 'AI 시대 백오피스는 어떻게 바뀔까', '개발자 한 명이 팀처럼 일하는 법', AutoRAG Agent 세션이 있어 혼자 딜 자동화 도구를 만드는 데 바로 참고가 된다. 일요일 오후 행사다.",
+    tier: 1,
+    category: "개발",
+    verified: "verified",
+    verifyNote: "이벤터스 페이지 직접 확인(HTTP 200, 2026-11-30) — JSON-LD 12/6 13:00–17:00·한국과학기술회관(테헤란로7길 22)·주최 GDG Seoul·15,000원·신청 11/22~12/6 12:00 '모집중'·커피챗 미포함권 잔여 458장(포함권 '모집마감')·Developer/Builder/Hands on 트랙 타임테이블 확인",
+    jjFlag: "weekend",
+    curate: "pick",
+  },
+  {
+    id: "n8n-meetup-seoul-yearend-1210",
+    title: "n8n Meetup Seoul · Year-End Meetup 2026",
+    date: "2026-12-10",
+    dateLabel: "2026-12-10(목) 18:30–21:00",
+    venue: "MARU360 지하 1층 성장 세미나룸(역삼로 172), 서울 강남 역삼",
+    region: "서울",
+    host: "n8n 서울 커뮤니티(n8n 서울 앰배서더)",
+    price: "무료(승인제, 매진·대기 신청만 가능)",
+    priceType: "approval",
+    link: "https://luma.com/n8n-seoul-yearend-2026",
+    linkType: "community",
+    point: "노코드 자동화 도구 n8n 사용자들의 올해 마지막 서울 밋업이다. n8n v3 신기능과 'n8n Nod로 만든 나만의 AI 팀장들' 같은 실사용 발표가 있어 딜 업무 자동화 아이디어를 얻기 좋다. 지금은 대기 신청만 받는다.",
+    tier: 1,
+    category: "에이전트",
+    verified: "verified",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/10 18:30–21:00·MARU360 지하 1층 성장 세미나룸(역삼로 172)·무료·승인제·키노트+발표 3개 확인. 현재 매진, 대기 신청만 가능",
+    jjFlag: "weekday-eve",
+    curate: "watch",
+  },
+  {
+    id: "copilot-sandboxing-workshop-1211",
+    title: "GitHub Copilot 샌드박싱 워크샵",
+    date: "2026-12-11",
+    dateLabel: "2026-12-11(금) 12:00–17:00",
+    venue: "한국마이크로소프트 13층(종로1길 50), 서울 종로",
+    region: "서울",
+    host: "Microsoft 커뮤니티 이벤트",
+    price: "무료(30명 한정)",
+    priceType: "free",
+    link: "https://ticketa.co/event/fh7781za",
+    linkType: "registration",
+    point: "AI 코딩 에이전트가 회사 시스템을 건드리지 못하게 격리된 실행 환경(샌드박스)에서 돌리는 법을 실습한다. 금융권처럼 보안이 중요한 조직에서 에이전트를 쓸 때 필요한 기본기다. 평일 낮이라 반차가 필요하다.",
+    tier: 1,
+    category: "개발",
+    verified: "verified",
+    verifyNote: "티켓타코 페이지 재확인(HTTP 200, 2026-11-30) — JSON-LD 12/11 12:00–17:00·한국마이크로소프트 13층·무료·30명 한정 그대로",
+    jjFlag: "weekday-work",
+    curate: "watch",
+  },
+  {
+    id: "ai-cybersecurity-hackathon-1211",
+    title: "Capture, Build, Defend — AI Cybersecurity Hackathon",
+    date: "2026-12-11",
+    dateLabel: "2026-12-11(금) 13:30–18:30",
+    venue: "서울 강남 테헤란로8길 일대(상세 주소는 승인 후 공개)",
+    region: "서울",
+    host: "AI Builders · F5 · GMI Cloud (NVIDIA 함께)",
+    price: "무료(승인제, 3–5명 팀 권장)",
+    priceType: "approval",
+    link: "https://luma.com/aisecurityseoul",
+    linkType: "registration",
+    point: "AI 챗봇과 에이전트가 프롬프트 인젝션으로 뚫리는 방식을 공격자와 방어자 양쪽에서 실습하는 팀 해커톤이다. 문서·이메일에 심은 악성 지시(간접 인젝션)를 막는 법을 다뤄 딜 문서를 읽는 에이전트를 만들 때 쓸모가 있다. 평일 낮이다.",
+    tier: 1,
+    category: "개발",
+    verified: "link-ok",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/11 13:30–18:30·무료·승인제·주최 3사·아젠다(프롬프트 공격 CTF→가드레일 빌드→공격·방어 대결) 확인. 장소는 '테헤란로8길'까지만 공개",
+    jjFlag: "weekday-work",
+    curate: "watch",
+  },
+  {
+    id: "moducon-2026-1212",
+    title: "모두콘 2026: Deeper in AI",
+    date: "2026-12-12",
+    dateLabel: "2026-12-12(토) 10:00–18:00",
+    venue: "이화여자대학교 ECC(이화여대길 52), 서울 서대문",
+    region: "서울",
+    host: "모두의연구소",
+    price: "무료(사전 신청)",
+    priceType: "free",
+    link: "https://tally.so/r/M1XPy8",
+    linkType: "registration",
+    point: "모두의연구소가 여는 연례 AI 콘퍼런스로 5개 트랙이 하루 종일 돌아간다. 'AI in Work'와 'AI in Startup' 트랙에서 업무 적용 사례를 들을 수 있다. 토요일 무료 행사라 부담이 적다.",
+    tier: 1,
+    category: "개발",
+    verified: "verified",
+    verifyNote: "공식 사이트 재확인(HTTP 200, 2026-11-30) — JSON-LD 12/12 10:00–18:00·이화여대 ECC·price 0·주최 모두의연구소 그대로, 신청 가능. 신청은 외부 폼(tally) 연결. 접수 마감 12/7 12:00는 dev-event 목록 기준",
+    jjFlag: "weekend",
+    curate: "pick",
+  },
+  {
+    id: "vibe-coders-jam-base44-1212",
+    title: "Vibe Coders Jam Session: feat. Base44",
+    date: "2026-12-12",
+    dateLabel: "2026-12-12(토) 14:00–17:00",
+    venue: "Global Startup Center(상세 주소는 승인 후 공개), 서울",
+    region: "서울",
+    host: "Vibe Coders 커뮤니티 · Base44 (Luma 호스트)",
+    price: "무료(승인제, 잔여 199석)",
+    priceType: "approval",
+    link: "https://luma.com/Base44seoul1211",
+    linkType: "registration",
+    point: "말로 지시해 앱을 만드는 바이브 코딩 도구 Base44를 써 보는 토요일 오후 잼 세션이다. 컴업 위크 기간(12/8~12) 행사로 열린다. 상세 주소가 승인 전에는 공개되지 않는다.",
+    tier: 1,
+    category: "빌드",
+    verified: "link-ok",
+    verifyNote: "Luma 페이지 재확인(HTTP 200, 2026-11-30) — KST 12/12 14:00–17:00·장소명 'Global Startup Center'·무료·승인제 그대로, 잔여 199석. 상세 주소 비공개. 공동 주최(AI Builders · Base44 · Global Startup Center)는 dev-event 목록 기준",
+    jjFlag: "weekend",
+    curate: "watch",
+  },
+  {
+    id: "autorag-agent-conference-1214",
+    title: "AutoRAG Agent 오픈소스 컨퍼런스 2026",
+    date: "2026-12-14",
+    dateLabel: "2026-12-14(월) 13:00–17:40 (입장 12:30)",
+    venue: "섬유센터(테헤란로 518), 서울 강남",
+    region: "서울",
+    host: "Markr · 브레인크루 (협력 노마다마스·업스테이지, 후원 과기정통부·NIPA)",
+    price: "무료(선착순)",
+    priceType: "free",
+    link: "https://luma.com/1j9tw0oj",
+    linkType: "registration",
+    point: "문서를 찾아 답하는 RAG와 에이전트를 실제로 만들고 평가·운영하는 법을 다루는 오픈소스 콘퍼런스다. 14:30부터 90분 핸즈온이 있고 업스테이지 API 크레딧 50달러를 준다. 평일 낮이라 반차가 필요하다.",
+    tier: 1,
+    category: "에이전트",
+    verified: "verified",
+    verifyNote: "Luma 페이지 재확인(HTTP 200, 2026-11-30) — 12/14 12:30 입장·13:00–17:40·섬유센터(테헤란로 518)·무료·승인 불필요 그대로, 잔여 305석",
+    jjFlag: "weekday-work",
+    curate: "watch",
+  },
+  // ───────────── TIER 2 · 빅테크/모델사 ─────────────
+  {
+    id: "ms-ignite-recap-1206",
+    title: "Microsoft Ignite 2026 Recap",
+    date: "2026-12-06",
+    dateLabel: "2026-12-06(일) 10:00–16:00",
+    venue: "한국마이크로소프트 13층(종로1길 50), 서울 종로",
+    region: "서울",
+    host: "Microsoft MVP 커뮤니티",
+    price: "무료(신청 ~12/6 10:00)",
+    priceType: "free",
+    link: "https://event-us.kr/msmvp/event/139823",
+    linkType: "registration",
+    point: "마이크로소프트 연례 행사 Ignite 2026의 발표 내용을 국내 전문가들이 정리해 주는 일요일 행사다. 세션, 핸즈온, 패널 토크로 구성된다. 회사에서 쓰는 MS 365·Copilot의 변화를 한 번에 따라잡기 좋다.",
+    tier: 2,
+    category: "빅테크",
+    verified: "verified",
+    verifyNote: "이벤터스 페이지 재확인(HTTP 200, 2026-11-30) — JSON-LD 12/6 10:00–16:00·한국마이크로소프트 13층·무료 그대로, '모집중'. 주최명은 dev-event 목록 기준, 세션별 주제 미확인",
+    jjFlag: "weekend",
+    curate: "watch",
+  },
+  {
+    id: "grok-bot-workshop-seoul-1208",
+    title: "Grok Bot Workshop for Startup, Seoul",
+    date: "2026-12-08",
+    dateLabel: "2026-12-08(화) 14:00–17:00",
+    venue: "Ground Oktap 3층(테헤란로8길 25, 커피스미스 건물), 서울 강남",
+    region: "서울",
+    host: "SIREAL 외 (Luma 캘린더 'SpaceXSI for Seoul')",
+    price: "무료(승인제, 최대 100명)",
+    priceType: "approval",
+    link: "https://luma.com/gnycjl2j",
+    linkType: "registration",
+    point: "Grok 봇을 영업·제품·콘텐츠·재무·회계 등 직무별 업무에 쓰는 법을 소개하고 실습하는 평일 오후 워크숍이다. 재무·회계 활용 사례가 포함돼 있다. 주최가 Grok 공식 팀인지는 확인되지 않았다.",
+    tier: 2,
+    category: "빅테크",
+    verified: "link-ok",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/8 14:00–17:00·Ground Oktap 3층(테헤란로8길 25)·무료·승인제·최대 100명·진행 순서 확인. 호스트는 개인·SIREAL로 표기되어 공식 주최 여부 미확인",
+    jjFlag: "weekday-work",
+    curate: "watch",
+  },
+  // ───────────── TIER 3 · 투자/정책/산업 ─────────────
+  {
+    id: "softwave-2026-1202",
+    title: "AI x 소프트웨이브 2026 (제11회 대한민국 소프트웨어대전)",
+    date: "2026-12-02",
+    dateEnd: "2026-12-04",
+    dateLabel: "2026-12-02(수)~12-04(금) 10:00–17:00 (입장 마감 16:30)",
+    venue: "코엑스 1층 A홀(영동대로 513), 서울 강남",
+    region: "서울",
+    host: "소프트웨이브 조직위원회 (운영 (주)전자신문사)",
+    price: "무료(사전등록 ~12/2 00:00, 현장등록 가능)",
+    priceType: "free",
+    link: "https://k-softwave.com/",
+    linkType: "official",
+    point: "350개사가 참가하는 국내 최대 소프트웨어 전시회다. 12/3 'AI x SoftWave 서밋'에서 AI 에이전트 실전 운영 사례를, 12/4 '디지털 에셋 코리아 서밋'에서 토큰증권(STO)·실물자산 토큰화가 자본시장에 미칠 영향을 다룬다. 12/2는 비즈니스 데이라 일반 참관은 12/3~4가 낫다.",
+    tier: 3,
+    category: "전시",
+    verified: "verified",
+    verifyNote: "공식 사이트 재확인(HTTP 200, 2026-11-30) — 12/2~4·코엑스 A홀 그대로, 운영사 (주)전자신문사 표기 확인. 부대행사 일정은 11/23 확인값(프로그램은 '변경될 수 있음' 표기)",
+    jjFlag: "multi",
+    curate: "pick",
+  },
+  {
+    id: "opensource-festival-1202",
+    title: "2026 오픈소스 페스티벌",
+    date: "2026-12-02",
+    dateLabel: "2026-12-02(수) 13:00–18:00",
+    venue: "코엑스 401·402·403호(영동대로 513), 서울 강남",
+    region: "서울",
+    host: "과학기술정보통신부 · 정보통신산업진흥원(NIPA)",
+    price: "무료(신청 ~11/30 18:00, 오늘 마감)",
+    priceType: "free",
+    link: "https://event-us.kr/SWTECH/event/140603",
+    linkType: "registration",
+    point: "정부가 여는 오픈소스 행사로 소프트웨어 주간에 소프트웨이브와 같은 코엑스에서 열린다. 오픈소스 활용과 참여 문화 확산이 주제다. 세부 프로그램은 확인하지 못했으니 소프트웨이브 참관 때 함께 들르는 정도가 맞다.",
+    tier: 3,
+    category: "정책",
+    verified: "link-ok",
+    verifyNote: "이벤터스 페이지 재확인(HTTP 200, 2026-11-30) — JSON-LD 12/2 13:00–18:00·영동대로 513 401·402·403호·무료 그대로. 신청은 오늘(11/30) 18:00 마감. 주최 기관명은 dev-event 목록 기준(페이지 채널명은 '세미나 사무국'), 세션 프로그램 미확인",
+    jjFlag: "weekday-work",
+    curate: "watch",
+  },
+  {
+    id: "agentic-payments-korea-1207",
+    title: "Agentic Payments Korea",
+    date: "2026-12-07",
+    dateLabel: "2026-12-07(월) 18:30–21:30",
+    venue: "서울(상세 주소는 등록 후 공개)",
+    region: "서울",
+    host: "t54 Labs · XRP Asia · XRPL Korea",
+    price: "무료(선착순, 잔여 48석)",
+    priceType: "free",
+    link: "https://luma.com/o7uxaja6",
+    linkType: "registration",
+    point: "AI 에이전트가 결제와 투자를 대신하는 흐름을 다루는 저녁 밋업이다. 'AI 에이전트와 자산운용의 미래', '구조화상품으로 확장하는 AI 투자' 발표가 있다. 가상자산 업계가 주최하므로 홍보성 내용은 걸러 들어야 한다.",
+    tier: 3,
+    category: "산업",
+    verified: "link-ok",
+    verifyNote: "Luma 페이지 재확인(HTTP 200, 2026-11-30) — KST 12/7 18:30–21:30·무료·승인 불필요 그대로, 잔여 48석. 상세 장소는 등록 전 비공개라 미확인",
+    jjFlag: "weekday-eve",
+    curate: "watch",
+  },
+  {
+    id: "digital-innofesta-aict-1208",
+    title: "[2026 Digital Innofesta] AICT 혁신기업: Connect to Next",
+    date: "2026-12-08",
+    dateLabel: "2026-12-08(화) 13:00–19:00",
+    venue: "글로벌 스타트업 센터 1층(역삼로 165), 서울 강남",
+    region: "서울",
+    host: "정보통신산업진흥원(NIPA) · 한국엔젤투자협회 · 벤처기업협회 (주관)",
+    price: "무료",
+    priceType: "free",
+    link: "https://luma.com/global-3hkd",
+    linkType: "registration",
+    point: "NIPA가 고른 AI·ICT 스타트업의 IR 피칭과 국내외 VC 대담을 하루에 보는 행사다. 사우디·싱가포르·유럽 투자자의 시각과 성장기업의 자금 활용 전략을 들을 수 있어 인수금융·PE 딜 소싱 감을 익히기 좋다. 평일 낮이다.",
+    tier: 3,
+    category: "산업",
+    verified: "verified",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/8 13:00–19:00·글로벌 스타트업 센터(역삼로 165 1층)·주관 3개 기관·무료·승인 불필요·타임테이블 확인",
+    jjFlag: "weekday-work",
+    curate: "watch",
+  },
+  {
+    id: "comeup-2026-1209",
+    title: "COMEUP 2026",
+    date: "2026-12-09",
+    dateEnd: "2026-12-11",
+    dateLabel: "2026-12-09(수)~12-11(금) 12/9 10:00 ~ 12/11 18:00",
+    venue: "코엑스 C홀 및 일대(영동대로 513), 서울 강남",
+    region: "서울",
+    host: "COMEUP 2026 (주최 표기는 공식 페이지에서 미확인)",
+    price: "무료(사전등록 ~12/4 23:30)",
+    priceType: "free",
+    link: "https://www.comeup.org/",
+    linkType: "official",
+    point: "국내 최대 스타트업 축제로 사흘간 코엑스에서 열린다. AI 스타트업과 투자자가 모이는 자리라 인수금융·PE 관점에서 딜 소싱 감을 잡기 좋다. 사전등록은 12/4까지다.",
+    tier: 3,
+    category: "산업",
+    verified: "link-ok",
+    verifyNote: "공식 사이트와 이벤터스 등록 페이지(event-us.kr/COMEUP/event/133693) 재확인(HTTP 200, 2026-11-30) — 12/9 10:00~12/11 18:00·코엑스 C홀·무료 그대로, 사전등록 ~12/4 23:30 '모집중'. 주최 기관명과 세션별 주제는 페이지에서 확인하지 못함",
+    jjFlag: "multi",
+    curate: "watch",
+  },
+  {
+    id: "ax-failure-con-1210",
+    title: "AX FAILURE CON — 기업 AI 전환의 실패와 교훈",
+    date: "2026-12-10",
+    dateLabel: "2026-12-10(목) 16:00–18:30",
+    venue: "패스트파이브 선릉센트럴점 컨퍼런스룸, 서울 강남",
+    region: "서울",
+    host: "DAY1 AX",
+    price: "무료(50명, 신청 후 선정)",
+    priceType: "approval",
+    link: "https://day1ax.com/ax-failure-con/",
+    linkType: "official",
+    point: "기업 AI 전환(AX)이 실패한 사례와 원인을 다루는 컨퍼런스다. 판단과 실행을 하는 AI의 권한 관리(AI IAM) 세션이 있어 금융회사에 에이전트를 들일 때 막히는 지점을 미리 볼 수 있다. AI 컨설팅 회사가 여는 행사라 영업 성격은 감안해야 한다.",
+    tier: 3,
+    category: "산업",
+    verified: "verified",
+    verifyNote: "공식 페이지 직접 확인(HTTP 200, 2026-11-30) — 12/10(목) 16:00 시작·Q&A·네트워킹 17:50–18:30·패스트파이브 선릉센트럴점 컨퍼런스룸·무료·50명·신청자 소속 검토 후 개별 초청 확인. 신청은 구글 폼 연결",
+    jjFlag: "weekday-work",
+    curate: "watch",
+  },
+  {
+    id: "antler-innovation-forum-1211",
+    title: "앤틀러 이노베이션 포럼 2026: Breakthrough & Scale",
+    date: "2026-12-11",
+    dateLabel: "2026-12-11(금) 13:30–18:00",
+    venue: "SVC Seoul 11층(홍대입구역 9번 출구 인근), 서울 마포",
+    region: "서울",
+    host: "앤틀러 코리아(Antler) · 서울경제진흥원",
+    price: "무료(사전 승인제)",
+    priceType: "approval",
+    link: "https://luma.com/ne92c8qm",
+    linkType: "registration",
+    point: "초기 투자사 앤틀러의 포트폴리오 10개 팀이 의사결정 과정을 공개하는 포럼이다. 'AI가 20년 경력 신용평가 전문가를 블라인드 테스트에서 이긴 과정', 'AI가 뽑은 공사비로 200억 원 빌딩 입찰' 세션은 여신 심사와 PF 공사비 검토 업무에 그대로 닿는다. 평일 오후라 반차가 필요하다.",
+    tier: 3,
+    category: "산업",
+    verified: "verified",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/11 13:30–18:00·SVC Seoul 11층·주최 앤틀러, 함께하는 기관 서울경제진흥원·무료·사전 승인제·패널 3개 연사 확인",
+    jjFlag: "weekday-work",
+    curate: "pick",
+  },
+  // ───────────── TIER 4 · 네트워킹 ─────────────
+  {
+    id: "openai-student-collective-sogang-studio-1201",
+    title: "OpenAI Student Collective 서강대 스튜디오 세션",
+    date: "2026-12-01",
+    dateLabel: "2026-12-01(화) 19:00–20:00",
+    venue: "서강대학교 정하상관(백범로 35), 서울 마포",
+    region: "서울",
+    host: "OpenAI Student Collective at Sogang University (학생 운영)",
+    price: "무료(승인 불필요)",
+    priceType: "free",
+    link: "https://luma.com/o6zm8tee",
+    linkType: "community",
+    point: "서강대 OpenAI Student Collective의 스튜디오 세션이다. 지금까지 해 온 AI 프로젝트를 가져와 막힌 지점을 짚고 더 나은 방법을 함께 찾는다. 캠퍼스 안 1시간 행사라 부담이 적다.",
+    tier: 4,
+    category: "네트워킹",
+    verified: "verified",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/1 19:00–20:00·서강대 정하상관(백범로 35)·무료·승인 불필요·캘린더 'OpenAI Student Collective at Sogang University' 확인",
+    jjFlag: "weekday-eve",
+    curate: "watch",
+  },
+  {
+    id: "openai-student-collective-sogang-final-1204",
+    title: "OpenAI Student Collective 서강대 Final Workshop",
+    date: "2026-12-04",
+    dateLabel: "2026-12-04(금) 19:00–20:00",
+    venue: "서강대학교(백범로 35, 건물 미공개), 서울 마포",
+    region: "서울",
+    host: "OpenAI Student Collective at Sogang University (학생 운영)",
+    price: "무료(승인 불필요)",
+    priceType: "free",
+    link: "https://luma.com/5iucg0ab",
+    linkType: "community",
+    point: "같은 서강대 학생 모임의 마지막 워크숍이다. 소개란이 비어 있어 내용은 확인하지 못했다. 캠퍼스 안 1시간 행사다.",
+    tier: 4,
+    category: "네트워킹",
+    verified: "link-ok",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/4 19:00–20:00·서강대학교(백범로 35)·무료·승인 불필요 확인. 소개란 비어 있음, 건물·세부 프로그램 미확인",
+    jjFlag: "weekday-eve",
+    curate: "watch",
+  },
+  {
+    id: "devfest-afk-sogang-1205",
+    title: "2026 Devfest: AFK - Away From Keyboard (GDG Campus Korea)",
+    date: "2026-12-05",
+    dateLabel: "2026-12-05(토) 12:30–19:00",
+    venue: "서강대학교 정하상관 J관(백범로 35), 서울 마포",
+    region: "서울",
+    host: "GDG Campus Korea",
+    price: "20,000원(얼리버드 잔여 4) · 25,000원(일반 잔여 3), 신청 ~11/30 18:00",
+    priceType: "paid",
+    link: "https://event-us.kr/gdgcampuskorea/event/138371",
+    linkType: "registration",
+    point: "구글 개발자 커뮤니티 GDG의 대학생·주니어 개발자 DevFest다. 행사장이 서강대 캠퍼스라 AIMBA 동선과 겹친다. 소개란이 비어 있어 AI 프로그램 비중은 확인하지 못했다.",
+    tier: 4,
+    category: "네트워킹",
+    verified: "link-ok",
+    verifyNote: "이벤터스 페이지 재확인(HTTP 200, 2026-11-30) — JSON-LD 12/5 12:30–19:00·서강대 정하상관 J관 그대로. 신청 기간이 11/30 18:00까지로 표기되고 얼리버드 20,000원 4장·일반 25,000원 3장 남음. 프로그램은 동적 렌더로 미확인",
+    jjFlag: "weekend",
+    curate: "watch",
+  },
+  {
+    id: "gmi-ai-night-seoul-1208",
+    title: "GMI AI Night Seoul - with NVIDIA & SIT",
+    date: "2026-12-08",
+    dateLabel: "2026-12-08(화) 18:30–21:00",
+    venue: "MARU360(역삼로 172), 서울 강남 역삼",
+    region: "서울",
+    host: "GMI Cloud · Startup Island Taiwan · AI Builders (후원 NVIDIA)",
+    price: "무료(승인제)",
+    priceType: "approval",
+    link: "https://luma.com/gmikr20261208",
+    linkType: "registration",
+    point: "COMEUP 전날 저녁 AI 스타트업 창업자와 VC가 모이는 네트워킹이다. 500 Global 한국 GP와 대만증권거래소 담당자가 발표해 해외 투자·상장 흐름을 엿볼 수 있다. 승인제다.",
+    tier: 4,
+    category: "네트워킹",
+    verified: "verified",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/8 18:30–21:00·MARU360(역삼로 172)·무료·승인제·공동 주최·라이트닝 토크 연사와 패널 확인",
+    jjFlag: "weekday-eve",
+    curate: "watch",
+  },
+  {
+    id: "seoul-dbt-meetup-11-1209",
+    title: "Seoul dbt Meetup #11",
+    date: "2026-12-09",
+    dateLabel: "2026-12-09(수) 19:00–21:00",
+    venue: "포스코타워 역삼 11층 Snowflake 오피스(테헤란로 134), 서울 강남",
+    region: "서울",
+    host: "Seoul dbt Meetup (dbt 공식 지역 모임)",
+    price: "무료(RSVP, 정원 50명)",
+    priceType: "free",
+    link: "https://www.meetup.com/seoul-dbt-meetup/events/317312400/",
+    linkType: "community",
+    point: "데이터 변환 도구 dbt 사용자들의 4분기 정기 밋업이다. KB국민카드의 금융권 데이터 플랫폼 클라우드 전환 사례와 시맨틱 레이어 세션이 있다. AI 전용 행사는 아니지만 금융 데이터 기반을 다루는 평일 저녁 모임이다.",
+    tier: 4,
+    category: "개발",
+    verified: "verified",
+    verifyNote: "Meetup 페이지 직접 확인(HTTP 200, 2026-11-30) — JSON-LD 12/9 19:00–21:00·포스코타워 역삼 11층(테헤란로 134)·주최 Seoul dbt Meetup·세션 2개 확인. RSVP 열림, 정원 50명 중 34명 참석 표시",
+    jjFlag: "weekday-eve",
+    curate: "watch",
+  },
+  {
+    id: "teamsparta-pioneers-ax-1217",
+    title: "THE PIONEERS | 팀스파르타 제품조직 AX 세미나",
+    date: "2026-12-17",
+    dateLabel: "2026-12-17(목) 19:00–21:30",
+    venue: "팀스파르타 오피스 3층(테헤란로 311), 서울 강남",
+    region: "서울",
+    host: "팀스파르타 제품조직",
+    price: "무료(대기 신청만 가능)",
+    priceType: "free",
+    link: "https://event-us.kr/teamspartaproduct/event/140423",
+    linkType: "registration",
+    point: "교육 스타트업 팀스파르타의 제품 조직이 AI 전환(AX) 경험을 나누는 평일 저녁 세미나다. 한 조직이 일하는 방식을 AI 중심으로 바꾼 과정을 듣는 자리다. 지금은 대기 신청만 받는다.",
+    tier: 4,
+    category: "네트워킹",
+    verified: "link-ok",
+    verifyNote: "이벤터스 페이지 재확인(HTTP 200, 2026-11-30) — JSON-LD 12/17 19:00–21:30·팀스파르타 오피스 3층(테헤란로 311)·무료 그대로. 신청 기간 11/19 10:00~12/4 23:30, 버튼 '대기신청'. 발표자·세션 내용은 동적 렌더로 미확인",
+    jjFlag: "weekday-eve",
+    curate: "watch",
+  },
+  // ───────────── 제외(저품질·홍보성 등) ─────────────
+  {
+    id: "devin-meetup-seoul-1201",
+    title: "Devin Meetup Seoul",
+    date: "2026-12-01",
+    dateLabel: "2026-12-01(화) 18:30–21:30",
+    venue: "아키스케치 JK타워 3층(성수역 3번 출구 인근), 서울 성동",
+    region: "서울",
+    host: "Cognition(Devin) 커뮤니티 · Luma 호스트",
+    price: "무료(매진, 대기 신청 닫힘)",
+    priceType: "approval",
+    link: "https://luma.com/qg5xt98w",
+    linkType: "registration",
+    point: "AI 소프트웨어 엔지니어 Devin의 한국 첫 공식 밋업이다.",
+    tier: 1,
+    category: "에이전트",
+    verified: "verified",
+    verifyNote: "Luma 페이지 재확인(HTTP 200, 2026-11-30) — KST 12/1 18:30·아키스케치 JK타워 3층 그대로. 매진 상태이고 대기 신청이 비활성",
+    jjFlag: "weekday-eve",
+    curate: "exclude",
+    excludeReason: "매진됐고 대기 신청도 닫혀 지금은 참석할 방법이 없다. 캘린더 비노출",
+  },
+  {
+    id: "chatgpt-adoption-seminar-1201",
+    title: "2027 ChatGPT도입 전략 세미나 (참가비 무료)",
+    date: "2026-12-01",
+    dateLabel: "2026-12-01(화) 19:00–21:00",
+    venue: "양재대로12길 56, 서울 서초",
+    region: "서울",
+    host: "개인 호스트(Luma)",
+    price: "무료",
+    priceType: "free",
+    link: "https://luma.com/yseqwf4h",
+    linkType: "community",
+    point: "기업의 ChatGPT 도입 전략을 다룬다는 제목의 무료 저녁 세미나다.",
+    tier: 3,
+    category: "교육",
+    verified: "link-ok",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/1 19:00–21:00·양재대로12길 56·무료·승인 불필요 확인. 소개란 비어 있음, 주최 단체 미확인",
+    jjFlag: "weekday-eve",
+    curate: "exclude",
+    excludeReason: "개인이 연 세미나로 소개란이 비어 있어 내용과 주최를 확인할 수 없다. 캘린더 비노출",
+  },
+  {
+    id: "nucoders-demoday-1204",
+    title: "Nucoders 2nd Demoday: 누코더스 데모데이",
+    date: "2026-12-04",
+    dateLabel: "2026-12-04(금) 19:00–21:00",
+    venue: "MARU 180(역삼로 180), 서울 강남 역삼",
+    region: "서울",
+    host: "누코더스 스터디 2기 (Luma 호스트 개인)",
+    price: "무료(매진, 등록 중단)",
+    priceType: "free",
+    link: "https://luma.com/reuf8z4u",
+    linkType: "registration",
+    point: "피지컬 AI를 공부하는 스터디 2기의 최종 데모 발표다.",
+    tier: 4,
+    category: "네트워킹",
+    verified: "verified",
+    verifyNote: "Luma 페이지 재확인(HTTP 200, 2026-11-30) — 12/4 KST 19:00–21:00·MARU 180 그대로. 매진으로 등록 중단 상태",
+    jjFlag: "weekday-eve",
+    curate: "exclude",
+    excludeReason: "개인이 꾸린 스터디 수료 발표회로 업무 가치가 낮고 등록도 마감됐다. 캘린더 비노출",
+  },
+  {
+    id: "physical-ai-hackathon-1206",
+    title: "Physical AI Hackathon Korea 2026",
+    date: "2026-12-06",
+    dateLabel: "2026-12-06(일) 09:30–17:30",
+    venue: "서울 강남 역삼로 일대(상세 주소는 승인 후 공개)",
+    region: "서울",
+    host: "Agora · Rokid (Luma 호스트 Agora)",
+    price: "무료(승인제, 잔여 130석)",
+    priceType: "approval",
+    link: "https://luma.com/wjdcuwk4",
+    linkType: "registration",
+    point: "스마트글래스로 보고 듣고 대화하는 실시간 AI를 만드는 하드웨어 해커톤이다.",
+    tier: 1,
+    category: "빌드",
+    verified: "link-ok",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/6 09:30–17:30·무료·승인제·잔여 130석 확인. 장소는 '역삼로'까지만 공개",
+    jjFlag: "weekend",
+    curate: "exclude",
+    excludeReason: "스마트글래스 하드웨어용 AI 해커톤으로 딜 업무와 거리가 멀다. 캘린더 비노출",
+  },
+  {
+    id: "svc-seoul-ai-hackathon-1207",
+    title: "2026 SVC Seoul AI 해커톤 with 현대건설",
+    date: "2026-12-07",
+    dateEnd: "2026-12-11",
+    dateLabel: "2026-12-07(월)~12-11(금) 12/7 12:30 ~ 12/11 18:00",
+    venue: "SVC Seoul 지하 1층 오픈스테이지(양화로 136), 서울 마포",
+    region: "서울",
+    host: "AI 해커톤 운영사무국(창업진흥원 · 현대건설 · SVC Seoul)",
+    price: "무료(대학·대학원생 팀, 신청 11/29 마감)",
+    priceType: "free",
+    link: "https://onoffmix.com/event/353176",
+    linkType: "registration",
+    point: "아파트 주거 생활에 쓸 AI 아이디어를 겨루는 대학·대학원생 팀 해커톤이다.",
+    tier: 3,
+    category: "산업",
+    verified: "verified",
+    verifyNote: "온오프믹스 페이지 재확인(HTTP 200, 2026-11-30) — JSON-LD 12/7 12:30~12/11 18:00·SVC Seoul B1 오픈스테이지 그대로. availability SoldOut, 신청 11/29 마감. JSON-LD organizer 표기는 '앤에이솔루션'",
+    jjFlag: "multi",
+    curate: "exclude",
+    excludeReason: "팀 신청이 11/29에 마감되고 매진 처리돼 참가할 수 없다. 캘린더 비노출",
+  },
+  {
+    id: "qwen-autorag-hackathon-1210",
+    title: "Build with Qwen: AutoRAG Hackathon 2026",
+    date: "2026-12-10",
+    dateLabel: "2026-12-10(목) 12:10–20:00 (본선 참가자는 10:00 Qwen Conference 키노트부터)",
+    venue: "코엑스 3층 E홀 E6(영동대로 513), 서울 강남",
+    region: "서울",
+    host: "알리바바 클라우드 · Markr · 브레인크루 (주관 노마다마스)",
+    price: "무료(매진, 등록 마감)",
+    priceType: "free",
+    link: "https://luma.com/pcd9sjr8",
+    linkType: "registration",
+    point: "알리바바 클라우드의 Qwen 모델로 RAG 서비스를 만드는 해커톤으로 코엑스 Qwen Conference 해커톤장에서 열린다.",
+    tier: 1,
+    category: "빌드",
+    verified: "verified",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — 12/10 12:10~20:00·코엑스 3층 E6·주최/주관·무료 확인. 등록 상태 sold-out",
+    jjFlag: "weekday-work",
+    curate: "exclude",
+    excludeReason: "등록이 마감돼 참가할 수 없다. 함께 열린다는 Qwen Conference 본행사의 공개 신청 페이지는 찾지 못했다. 캘린더 비노출",
+  },
+  {
+    id: "mug-seoul-mongodb-1215",
+    title: "MUG Seoul DEC 2026 - MongoDB 2026 Highlights",
+    date: "2026-12-15",
+    dateLabel: "2026-12-15(화) 19:00–21:30",
+    venue: "Pairing Studio 지하 1층(사평대로57길 63), 서울 서초",
+    region: "서울",
+    host: "MongoDB User Group Seoul",
+    price: "무료",
+    priceType: "free",
+    link: "https://luma.com/ftkf0lxh",
+    linkType: "community",
+    point: "MongoDB 9.0과 Atlas Agent Engine 등 올해 제품 업데이트를 돌아보는 사용자 모임이다.",
+    tier: 4,
+    category: "네트워킹",
+    verified: "verified",
+    verifyNote: "Luma 페이지 직접 확인(HTTP 200, 2026-11-30) — KST 12/15 19:00–21:30·사평대로57길 63·무료·승인 불필요·주최 MongoDB 커뮤니티 확인",
+    jjFlag: "weekday-eve",
+    curate: "exclude",
+    excludeReason: "데이터베이스 벤더 제품 업데이트 중심의 사용자 모임이다. 캘린더 비노출",
+  },
+];
+
+const pickCount = RADAR_EVENTS.filter((e) => e.curate === "pick").length;
+const excludeCount = RADAR_EVENTS.filter((e) => e.curate === "exclude").length;
+
+export const RADAR_META: RadarMeta = {
+  generated: "2026-11-30",
+  baseDate: "2026-11-30",
+  rangeDays: 30,
+  source:
+    "2026-11-30 /radar --no-build --since 2026-11-30 --range 30 재생성 (윈도우 2026-11-30~12-30) — Luma 서울 디스커버(위치 기반 API)·dev-event 목록·이벤터스·티켓타코·온오프믹스·Meetup·Dev Korea와 공식 사이트(소프트웨이브·COMEUP·모두콘·DAY1 AX)를 2026-11-30에 직접 GET해 확인. 직전 호에서 이어진 16건(제외 3건 포함)은 날짜·장소·신청 상태를 다시 확인했고 그중 2건(Devin 밋업·SVC 해커톤)은 마감으로 제외로 옮겼다. 신규 17건(제외 4건 포함)을 더했고 지난 행사 9건은 뺐다. Eventbrite는 검색 결과만 훑었고 festa는 확인하지 않았다.",
+  total: RADAR_EVENTS.length,
+  pickCount,
+  excludeCount,
+};
+
+// 화면 정렬용 헬퍼: 큐레이션(pick>watch>exclude) → 티어 → 날짜
+const CURATE_ORDER: Record<RadarCurate, number> = { pick: 0, watch: 1, exclude: 2 };
+
+export function sortedRadarEvents(): RadarEvent[] {
+  return [...RADAR_EVENTS].sort((a, b) => {
+    if (CURATE_ORDER[a.curate] !== CURATE_ORDER[b.curate]) {
+      return CURATE_ORDER[a.curate] - CURATE_ORDER[b.curate];
+    }
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    return a.date.localeCompare(b.date);
+  });
+}
+
+export const RADAR_PICKS = sortedRadarEvents().filter((e) => e.curate === "pick");
+export const RADAR_WATCH = sortedRadarEvents().filter((e) => e.curate === "watch");
+export const RADAR_EXCLUDED = sortedRadarEvents().filter((e) => e.curate === "exclude");
+
+// ───────────── 캘린더 어댑터 ─────────────
+// 홈 "AI 행사·모임 캘린더"가 레이더를 단일 소스로 읽도록 정규화한다.
+// exclude(저품질)는 캘린더에서 빼고, 날짜순으로 정렬한다.
+
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+
+function isoToShort(iso: string): string {
+  const [, m, d] = iso.split("-").map(Number);
+  return `${m}.${String(d).padStart(2, "0")}`;
+}
+
+function isoToDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  // 빌드 타임 결정적 계산(UTC 고정) — TZ 흔들림 방지
+  return DOW[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+
+export interface CalendarRow {
+  shortDate: string; // "6.06"
+  day: string; // "토"
+  rangeNote?: string; // "~6.12" / "매주"
+  sortKey: string; // ISO
+  title: string;
+  where: string;
+  link?: string;
+  tag: string; // category
+  tier: RadarTier;
+  price: string;
+  priceType: RadarPriceType;
+  verified: RadarVerified;
+  jjWork: boolean; // 평일 업무시간(⚠️)
+}
+
+export const CALENDAR_ROWS: CalendarRow[] = sortedRadarEvents()
+  .filter((e) => e.curate !== "exclude")
+  .map((e) => ({
+    shortDate: isoToShort(e.date),
+    day: e.recurring ? "금" : isoToDay(e.date),
+    rangeNote: e.recurring ? "매주" : e.dateEnd ? `~${isoToShort(e.dateEnd)}` : undefined,
+    sortKey: e.date,
+    title: e.title,
+    where: e.venue,
+    link: e.link,
+    tag: e.category,
+    tier: e.tier,
+    price: e.price,
+    priceType: e.priceType,
+    verified: e.verified,
+    jjWork: e.jjFlag === "weekday-work",
+  }))
+  .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
