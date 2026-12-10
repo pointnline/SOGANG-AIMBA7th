@@ -1,6 +1,7 @@
 import { TOKENS as T } from "@/lib/tokens";
 import { ARCHIVE_TIMELINE, BRIEF_ISSUES } from "@/lib/data";
 import { sitePath } from "@/lib/paths";
+import { shortTitle } from "@/lib/brief-format";
 
 export function HomeArchiveTimeline() {
   const featured = BRIEF_ISSUES.slice(0, 3);
@@ -188,7 +189,7 @@ export function HomeArchiveTimeline() {
                 lineHeight: 1.3,
               }}
             >
-              {b.title}
+              {shortTitle(b.title)}
             </div>
             {b.live && (
               <span
