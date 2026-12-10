@@ -128,13 +128,6 @@
     grid-template-columns: 1fr !important;
   }
 
-  .brief-lead-title {
-    font-size: 36px !important;
-  }
-
-  .brief-copy {
-    column-count: 1 !important;
-  }
 
   .archive-row {
     grid-template-columns: 1fr !important;
@@ -173,13 +166,6 @@
 }
 
 @media (max-width: 640px) {
-  .brief-nav {
-    justify-content: flex-start !important;
-    gap: 14px !important;
-    overflow-x: auto !important;
-    flex-wrap: nowrap !important;
-    padding-bottom: 18px !important;
-  }
 
   .brief-section-card {
     padding: 20px 18px !important;
@@ -215,4 +201,604 @@
   border-color: #8B0029 !important;
   box-shadow: 0 5px 18px rgba(139, 0, 41, 0.16) !important;
   transform: translateY(-1px);
+}
+
+/* ── Brief 가독성 개편 (2026-12) ─────────────────────────────
+   짧은 제목 + 부제, 3줄 요약, 접히는 본문, 스티키 섹션 바, 모바일 넘침 방지 */
+.brief-page {
+  overflow-x: clip;
+}
+.brief-page [id] {
+  scroll-margin-top: 64px;
+}
+
+.brief-nav {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(250, 246, 239, 0.95);
+  -webkit-backdrop-filter: saturate(140%) blur(6px);
+  backdrop-filter: saturate(140%) blur(6px);
+  border-bottom: 1px solid var(--rule);
+}
+.brief-nav-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 12px 48px;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  font-family: var(--sans);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 500;
+}
+.brief-nav-inner a {
+  color: var(--ink-2);
+  padding-bottom: 3px;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.brief-nav-inner a:hover {
+  color: var(--sg-wine);
+  border-bottom-color: var(--sg-wine);
+}
+
+.brief-eyebrow {
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--sg-wine);
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+.brief-eyebrow .muted {
+  color: var(--ink-3);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+.brief-lead-title {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 46px;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: var(--ink);
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.brief-dek {
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  margin: 18px 0 0;
+  max-width: 40em;
+  word-break: keep-all;
+}
+.brief-tags {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  margin: 18px 0 0;
+}
+.brief-tags li {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sg-wine-tint);
+  color: var(--sg-wine-deep);
+  font-weight: 600;
+}
+
+.brief-keypoints {
+  margin-top: 30px;
+  border-top: 2px solid var(--ink);
+  padding-top: 14px;
+}
+.brief-kp-label,
+.brief-take-label,
+.brief-toc-label {
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  font-weight: 700;
+  color: var(--sg-wine);
+  margin-bottom: 8px;
+}
+.brief-keypoints ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.brief-keypoints li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 16.5px;
+  line-height: 1.6;
+  color: var(--ink);
+  font-weight: 500;
+  word-break: keep-all;
+}
+.kp-num {
+  font-family: var(--serif-display);
+  font-size: 26px;
+  line-height: 1;
+  color: var(--sg-wine);
+  font-style: italic;
+}
+
+.brief-take {
+  margin-top: 24px;
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--sg-wine);
+  border-radius: 8px;
+  padding: 18px 22px;
+}
+.brief-take p {
+  margin: 0 0 10px;
+  font-size: 15.5px;
+  line-height: 1.8;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.brief-take p:last-child {
+  margin-bottom: 0;
+}
+
+.brief-more {
+  margin-top: 12px;
+}
+.brief-more > summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--sg-wine);
+  padding: 4px 0;
+}
+.brief-more > summary::-webkit-details-marker {
+  display: none;
+}
+.brief-more > summary::after {
+  content: "+";
+  font-weight: 500;
+}
+.brief-more[open] > summary::after {
+  content: "−";
+}
+.brief-more .hint {
+  color: var(--ink-3);
+  font-weight: 400;
+  font-size: 12px;
+}
+.brief-memo {
+  margin-top: 22px;
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+}
+.brief-memo-body {
+  max-width: 40em;
+  margin-top: 8px;
+}
+.brief-memo-body p {
+  font-size: 16px;
+  line-height: 1.9;
+  color: var(--ink-2);
+  margin: 0 0 14px;
+  word-break: keep-all;
+}
+
+.brief-aside-inner {
+  position: sticky;
+  top: 72px;
+}
+.brief-toc {
+  border-top: 3px solid var(--ink);
+  padding-top: 14px;
+}
+.brief-toc ol {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+}
+.brief-toc li a {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--rule);
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.brief-toc li a:hover {
+  color: var(--sg-wine);
+}
+.toc-no {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--sg-wine);
+  margin-right: 8px;
+}
+.toc-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.brief-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+.brief-section-head h3 {
+  font-family: var(--serif-display);
+  font-size: 30px;
+  font-weight: 500;
+  font-style: italic;
+  margin: 0;
+}
+.brief-section-no {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--sg-wine);
+}
+.brief-section-code {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--sg-wine);
+}
+.brief-section-intro {
+  max-width: 50em;
+}
+.brief-section-intro .lead {
+  font-size: 16.5px;
+  line-height: 1.75;
+  color: var(--ink);
+  font-weight: 600;
+  margin: 0;
+  word-break: keep-all;
+}
+.brief-section-intro .wrap {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.brief-section-intro ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.brief-section-intro li {
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: var(--ink-2);
+  margin: 4px 0;
+  word-break: keep-all;
+}
+.brief-signal {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--paper-2);
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.brief-signal b {
+  display: block;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: var(--sg-wine);
+  margin-bottom: 4px;
+}
+
+.brief-article-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+.brief-article-grid > *,
+.brief-support-list > *,
+.brief-event-grid > * {
+  min-width: 0;
+}
+.brief-card {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 16px 18px 14px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.brief-card-meta {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sg-wine);
+  margin-bottom: 8px;
+}
+.brief-card-meta .date {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.brief-card-meta .src {
+  margin-left: auto;
+  font-family: var(--sans);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.brief-card-meta .src:hover {
+  color: var(--sg-wine);
+}
+.brief-card-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 18.5px;
+  font-weight: 700;
+  line-height: 1.42;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.brief-card-title a:hover {
+  color: var(--sg-wine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.brief-card-sub {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-3);
+  word-break: keep-all;
+}
+.brief-card-lead {
+  margin: 10px 0 0;
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.brief-card-take {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  background: var(--sg-wine-tint);
+  border-radius: 6px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.brief-card-take b {
+  display: block;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--sg-wine);
+  margin-bottom: 2px;
+}
+.brief-card-more {
+  margin-top: auto;
+  padding-top: 10px;
+}
+.brief-card-more p {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink-2);
+  margin: 6px 0 0;
+  word-break: keep-all;
+}
+
+.brief-support-list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.brief-support-item {
+  display: block;
+  height: 100%;
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+}
+a.brief-support-item:hover {
+  border-color: var(--sg-wine);
+}
+.brief-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.badge {
+  display: inline-block;
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--paper-2);
+  color: var(--ink-2);
+  margin-right: 6px;
+  vertical-align: 2px;
+}
+.brief-badges .badge {
+  margin-right: 0;
+}
+.badge-new {
+  background: var(--sg-wine);
+  color: #fff;
+}
+.badge-urgent {
+  background: #fdf0dd;
+  color: #8a4b00;
+}
+.brief-support-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.brief-support-title .arrow {
+  color: var(--sg-wine);
+}
+.brief-support-sub {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.6;
+  margin-top: 3px;
+  word-break: keep-all;
+}
+.brief-support-meta {
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.55;
+  margin-top: 6px;
+}
+
+.brief-event-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.brief-event-card {
+  display: block;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 14px 15px;
+  overflow-wrap: anywhere;
+}
+a.brief-event-card:hover {
+  border-color: var(--sg-wine);
+}
+.brief-event-date {
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sg-wine);
+  margin-bottom: 8px;
+}
+.brief-event-title {
+  font-weight: 700;
+  line-height: 1.5;
+  font-size: 14.5px;
+  word-break: keep-all;
+}
+.brief-event-sub {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.55;
+  margin-top: 4px;
+  word-break: keep-all;
+}
+.brief-event-meta {
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.5;
+  margin-top: 4px;
+  word-break: keep-all;
+}
+.brief-event-where {
+  font-size: 12px;
+  color: var(--ink-3);
+  margin-top: 6px;
+}
+
+.archive-row-title {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 600;
+  word-break: keep-all;
+}
+
+@media (max-width: 900px) {
+  .brief-nav-inner {
+    padding: 10px 20px;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .brief-nav-inner::-webkit-scrollbar {
+    display: none;
+  }
+  .brief-lead-title {
+    font-size: 32px;
+  }
+  .brief-dek {
+    font-size: 17px;
+  }
+  .brief-aside-inner {
+    position: static;
+  }
+  .brief-article-grid,
+  .brief-support-list {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .brief-masthead-sub {
+    font-size: 13.5px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .brief-lead-title {
+    font-size: 28px;
+    line-height: 1.28;
+  }
+  .brief-keypoints li {
+    font-size: 15.5px;
+  }
+  .brief-take {
+    padding: 16px 16px;
+  }
+  .brief-card {
+    padding: 14px 14px 12px;
+  }
+  .brief-card-title {
+    font-size: 17px;
+  }
+  .brief-section-head h3 {
+    font-size: 25px;
+  }
+  .brief-section-code {
+    margin-left: 0;
+    width: 100%;
+  }
 }

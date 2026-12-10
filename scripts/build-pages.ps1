@@ -33,7 +33,9 @@ try {
   Write-Host "==> Building current issue (Vol $($latest.Vol)) + full site export"
   $env:NEXT_PUBLIC_ISSUE_VOL = "$($latest.Vol)"
   & npm.cmd run build
+  if ($LASTEXITCODE -ne 0) { throw "npm run build failed (exit $LASTEXITCODE)" }
   & npm.cmd run export:pages
+  if ($LASTEXITCODE -ne 0) { throw "npm run export:pages failed (exit $LASTEXITCODE)" }
   Copy-BriefArchive $latest.Iso
 
   # sitemap.xml — Next 가 out/ 에 생성한 것을 repo 루트로 복사
@@ -52,6 +54,7 @@ try {
     Write-Host "==> Building archive issue (Vol $($issue.Vol))"
     $env:NEXT_PUBLIC_ISSUE_VOL = "$($issue.Vol)"
     & npm.cmd run build
+    if ($LASTEXITCODE -ne 0) { throw "npm run build failed (exit $LASTEXITCODE)" }
     Copy-BriefArchive $issue.Iso
   }
 }
