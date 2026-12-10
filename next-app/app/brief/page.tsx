@@ -12,15 +12,69 @@ import {
   PARTICIPATE_PATH,
   SUPPORT_GROUPS,
 } from "@/lib/data";
+import type { BriefArticle, SupportItem } from "@/lib/data";
+import {
+  parseArticle,
+  shortTitle,
+  splitArticleTitle,
+  splitNarrative,
+  splitTitle,
+  toParagraphs,
+  toSentences,
+  readingMinutes,
+} from "@/lib/brief-format";
 import { sitePath } from "@/lib/paths";
 import { TOKENS as T } from "@/lib/tokens";
 
+// ─────────────────────────────────────────────────────────────
+// 가독성 개편(2026-12):
+//  - 호 제목은 " — " 앞의 짧은 제목만 크게, 뒤는 부제(dek)로 분리
+//  - 3줄 요약(keyPoints) + AIMBA TAKE(결론)를 먼저 보여 주고, 긴 내러티브는 접어 둔다
+//  - 섹션 해설은 첫 문장·마무리 문장만 보이고, 나머지는 펼쳐 읽기
+//  - 기사 카드는 핵심 2문장 + "원우 관점" 시사점 + 자세히 읽기(접힘)
+//  - 상단 섹션 바는 스크롤해도 따라오고, 목차는 모든 섹션을 자동으로 담는다
+// ─────────────────────────────────────────────────────────────
+
+const _split = splitTitle(CURRENT_BRIEF.title);
+const HEADLINE = _split.headline;
+const DEK = CURRENT_BRIEF.dek ?? _split.dek;
+const ISSUE_META = BRIEF_ISSUES.find((i) => i.vol === CURRENT_BRIEF.vol);
+const KEY_POINTS: string[] = (
+  CURRENT_BRIEF.keyPoints && CURRENT_BRIEF.keyPoints.length > 0
+    ? CURRENT_BRIEF.keyPoints
+    : BRIEF_SECTIONS.slice(0, 3)
+        .map((s) => (s.articles[0] ? splitArticleTitle(s.articles[0].title).main : ""))
+        .filter(Boolean)
+).slice(0, 3);
+const MEMO_PARAGRAPHS = CURRENT_BRIEF.memoLines.flatMap((line) => toParagraphs(line, 3));
+const MEMO_MINUTES = readingMinutes(CURRENT_BRIEF.memoLines.join("").length);
+
+const NAV_LABELS: Record<string, string> = {
+  ai: "AI · LLM",
+  physical: "Physical AI",
+  business: "Business",
+  mba: "MBA",
+  startup: "Startup",
+  vibe: "Vibe Coding",
+  rwa: "RWA",
+  re: "Real Estate",
+  government: "Government",
+  campus: "Campus",
+  events: "Events",
+};
+
+const TOC = [
+  ...BRIEF_SECTIONS.map((s) => ({ id: s.id, label: s.label, count: s.articles.length })),
+  ...SUPPORT_GROUPS.map((g) => ({ id: g.id, label: g.title, count: g.items.length })),
+  { id: "events", label: "AI 이벤트 · 컨퍼런스", count: EVENTS.length },
+];
+
+const NAV_ITEMS = TOC.map((t) => ({ id: t.id, label: NAV_LABELS[t.id] ?? t.label }));
+
 // 호별 동적 메타데이터 — 빌드 시 NEXT_PUBLIC_ISSUE_VOL 에 따라 CURRENT_BRIEF 가
 // 바뀌므로 각 vol_YYYYMMDD.html 이 그 호 고유의 title/description/OG 텍스트를 갖는다.
-// (정적 export 라 동적 OG '이미지'는 불가 → 텍스트 메타로 호별 공유 카드를 차별화)
-const _issueTitle = `Vol.${CURRENT_BRIEF.vol} · ${CURRENT_BRIEF.title}`;
-const _issueDesc =
-  (CURRENT_BRIEF.memoLines?.[0] ?? CURRENT_BRIEF.subtitle).slice(0, 155);
+const _issueTitle = `Vol.${CURRENT_BRIEF.vol} · ${HEADLINE}`;
+const _issueDesc = (DEK || CURRENT_BRIEF.memoLines?.[0] || CURRENT_BRIEF.subtitle).slice(0, 155);
 
 export const metadata: Metadata = {
   title: `${_issueTitle} — SOGANG AIMBA 7th`,
@@ -35,9 +89,123 @@ export const metadata: Metadata = {
   },
 };
 
+/** 섹션 해설: 첫 문장(리드) + 마무리 문장 + 펼침용 중간 문장 + 섹터워치 신호 */
+function sectionIntro(text: string) {
+  const s = toSentences(text);
+  const sigIdx = s.findIndex((x) => /^(📡\s*)?섹터워치/.test(x));
+  const signal = sigIdx >= 0 ? s.slice(sigIdx) : [];
+  const core = sigIdx >= 0 ? s.slice(0, sigIdx) : s;
+  if (core.length <= 2) {
+    return { lead: core.join(" "), wrap: "", middle: [] as string[], signal };
+  }
+  return {
+    lead: core[0],
+    wrap: core[core.length - 1],
+    middle: core.slice(1, -1),
+    signal,
+  };
+}
+
+/** "[NEW] ⏰ 제목 — 설명 (12/9 마감, 기관)" → 배지·제목·부제·메타로 분해 */
+function parseSupportTitle(raw: string) {
+  let t = raw.trim();
+  const badges: { label: string; kind: "new" | "tag" }[] = [];
+  for (;;) {
+    const m = t.match(/^\[([^\]]+)\]\s*/);
+    if (m) {
+      badges.push({ label: m[1], kind: m[1].toUpperCase() === "NEW" ? "new" : "tag" });
+      t = t.slice(m[0].length);
+      continue;
+    }
+    if (t.startsWith("⏰")) {
+      // 원본의 ⏰ 표시는 마감 메타(괄호)로 이미 보이므로 아이콘만 걷어낸다
+      t = t.replace(/^⏰\s*/, "");
+      continue;
+    }
+    break;
+  }
+  let meta = "";
+  const pm = t.match(/\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$/);
+  if (pm && pm.index !== undefined && pm.index > 0) {
+    meta = pm[1];
+    t = t.slice(0, pm.index).trim();
+  }
+  const { main, sub } = splitArticleTitle(t);
+  return { badges, main, sub, meta };
+}
+
+function ArticleCard({ article, index }: { article: BriefArticle; index: number }) {
+  const { main, sub } = splitArticleTitle(article.title);
+  const p = parseArticle(article.desc);
+  return (
+    <article className="brief-card">
+      <div className="brief-card-meta">
+        <span>{String(index + 1).padStart(2, "0")}</span>
+        <span>{article.source}</span>
+        {p.dateline ? <span className="date">{p.dateline}</span> : null}
+        <a className="src" href={article.href} target="_blank" rel="noreferrer">
+          원문 ↗
+        </a>
+      </div>
+      <h4 className="brief-card-title">
+        <a href={article.href} target="_blank" rel="noreferrer">
+          {main}
+        </a>
+      </h4>
+      {sub ? <p className="brief-card-sub">{sub}</p> : null}
+      {p.lead ? <p className="brief-card-lead">{p.lead}</p> : null}
+      {p.take ? (
+        <p className="brief-card-take">
+          <b>AIMBA 시사점</b>
+          {p.take}
+        </p>
+      ) : null}
+      {p.rest.length > 0 ? (
+        <details className="brief-more brief-card-more">
+          <summary>자세히 읽기</summary>
+          {p.rest.map((para) => (
+            <p key={para}>{para}</p>
+          ))}
+        </details>
+      ) : null}
+    </article>
+  );
+}
+
+function SupportCard({ item }: { item: SupportItem }) {
+  const s = parseSupportTitle(item.title);
+  const inner = (
+    <>
+      {s.badges.length > 0 ? (
+        <div className="brief-badges">
+          {s.badges.map((b) => (
+            <span key={b.label} className={`badge badge-${b.kind}`}>
+              {b.label}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <div className="brief-support-title">
+        {s.main}
+        {item.href ? <span className="arrow"> ↗</span> : null}
+      </div>
+      {s.sub ? <div className="brief-support-sub">{s.sub}</div> : null}
+      {s.meta ? <div className="brief-support-meta">{s.meta}</div> : null}
+    </>
+  );
+  return item.href ? (
+    <a className="brief-support-item" href={item.href} target="_blank" rel="noreferrer">
+      {inner}
+    </a>
+  ) : (
+    <div className="brief-support-item">{inner}</div>
+  );
+}
+
 export default function BriefPage() {
   return (
     <div
+      className="brief-page"
       style={{
         background: T.paper,
         color: T.ink,
@@ -95,7 +263,7 @@ export default function BriefPage() {
           </span>
         </div>
 
-        <div style={{ padding: "36px 0 24px", textAlign: "center" }}>
+        <div style={{ padding: "30px 0 22px", textAlign: "center" }}>
           <div
             style={{
               fontFamily: "var(--sans)",
@@ -114,7 +282,7 @@ export default function BriefPage() {
               fontFamily: "var(--serif-display)",
               fontWeight: 500,
               fontStyle: "italic",
-              fontSize: 84,
+              fontSize: 76,
               lineHeight: 0.95,
               margin: 0,
               color: T.ink,
@@ -123,9 +291,10 @@ export default function BriefPage() {
             The <span style={{ color: T.wine }}>AIMBA</span> Brief
           </h1>
           <div
+            className="brief-masthead-sub"
             style={{
               fontFamily: "var(--korean)",
-              fontSize: 16,
+              fontSize: 15,
               fontStyle: "italic",
               color: T.ink2,
               marginTop: 14,
@@ -135,54 +304,23 @@ export default function BriefPage() {
             {CURRENT_BRIEF.subtitle}
           </div>
         </div>
+      </header>
 
-        <nav
-          className="brief-nav"
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            gap: 26,
-            padding: "14px 0 16px",
-            borderTop: `1px solid ${T.rule}`,
-            fontFamily: "var(--sans)",
-            fontSize: 12,
-            letterSpacing: "0.14em",
-            textTransform: "uppercase",
-            fontWeight: 500,
-            flexWrap: "wrap",
-          }}
-        >
-          {[
-            ["AI · LLM", "#ai"],
-            ["Business", "#business"],
-            ["MBA", "#mba"],
-            ["Startup", "#startup"],
-            ["Vibe Coding", "#vibe"],
-            ["Government", "#government"],
-            ["Campus", "#campus"],
-            ["Events", "#events"],
-          ].map(([label, href], i) => (
-            <a
-              href={href}
-              key={href}
-              style={{
-                color: i === 0 ? T.wine : T.ink,
-                borderBottom:
-                  i === 0 ? `2px solid ${T.wine}` : "2px solid transparent",
-                paddingBottom: 4,
-              }}
-            >
-              {label}
+      <nav className="brief-nav" aria-label="섹션 바로가기">
+        <div className="brief-nav-inner">
+          {NAV_ITEMS.map((item) => (
+            <a href={`#${item.id}`} key={item.id}>
+              {item.label}
             </a>
           ))}
-        </nav>
-      </header>
+        </div>
+      </nav>
 
       <main>
         <section
           className="brief-lead"
           style={{
-            padding: "44px 48px",
+            padding: "40px 48px 44px",
             maxWidth: 1280,
             margin: "0 auto",
             borderBottom: `1px solid ${T.rule}`,
@@ -192,118 +330,97 @@ export default function BriefPage() {
             className="brief-lead-grid"
             style={{
               display: "grid",
-              gridTemplateColumns: "1.25fr 0.75fr",
+              gridTemplateColumns: "minmax(0, 1fr) 300px",
               gap: 56,
             }}
           >
-            <article>
-              <div
-                style={{
-                  fontFamily: "var(--sans)",
-                  fontSize: 11,
-                  letterSpacing: "0.22em",
-                  color: T.wine,
-                  fontWeight: 700,
-                  marginBottom: 14,
-                }}
-              >
-                THIS WEEK&apos;S NARRATIVE · VOL. {CURRENT_BRIEF.vol}
+            <article className="brief-lead-main">
+              <div className="brief-eyebrow">
+                {"This week's narrative"} · Vol. {CURRENT_BRIEF.vol}
+                {ISSUE_META?.read ? (
+                  <span className="muted"> · 전체 읽는 시간 {ISSUE_META.read}</span>
+                ) : null}
               </div>
-              <h2
-                className="brief-lead-title"
-                style={{
-                  fontFamily: "var(--serif-display)",
-                  fontWeight: 500,
-                  fontSize: 52,
-                  lineHeight: 1.05,
-                  margin: 0,
-                  color: T.ink,
-                }}
-              >
-                {CURRENT_BRIEF.title}
-              </h2>
-              <div
-                className="brief-copy"
-                style={{
-                  columnCount: 2,
-                  columnGap: 28,
-                  fontSize: 15.5,
-                  lineHeight: 1.75,
-                  color: T.ink2,
-                  fontFamily: "var(--korean)",
-                  textAlign: "justify",
-                  marginTop: 24,
-                }}
-              >
-                {CURRENT_BRIEF.memoLines.map((line) => (
-                  <p key={line} style={{ marginTop: 0 }}>
-                    {line}
-                  </p>
+              <h2 className="brief-lead-title">{HEADLINE}</h2>
+              {DEK ? <p className="brief-dek">{DEK}</p> : null}
+              {ISSUE_META?.tags?.length ? (
+                <ul className="brief-tags" aria-label="이번 호 키워드">
+                  {ISSUE_META.tags.slice(0, 6).map((tag) => (
+                    <li key={tag}>{tag}</li>
+                  ))}
+                </ul>
+              ) : null}
+
+              {KEY_POINTS.length > 0 ? (
+                <div className="brief-keypoints">
+                  <div className="brief-kp-label">3줄 요약</div>
+                  <ol>
+                    {KEY_POINTS.map((point, i) => (
+                      <li key={point}>
+                        <span className="kp-num">{i + 1}</span>
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : null}
+
+              <div className="brief-take">
+                <div className="brief-take-label">AIMBA TAKE · 원우에게 한마디</div>
+                {toParagraphs(CURRENT_BRIEF.conclusion, 2).map((para) => (
+                  <p key={para}>{para}</p>
                 ))}
-                <p>
-                  <strong style={{ color: T.ink }}>Conclusion.</strong>{" "}
-                  {CURRENT_BRIEF.conclusion}
-                </p>
               </div>
+
+              {MEMO_PARAGRAPHS.length > 0 ? (
+                <details className="brief-more brief-memo">
+                  <summary>
+                    이번 주 흐름 전체 읽기
+                    <span className="hint">약 {MEMO_MINUTES}분</span>
+                  </summary>
+                  <div className="brief-memo-body">
+                    {MEMO_PARAGRAPHS.map((para) => (
+                      <p key={para}>{para}</p>
+                    ))}
+                  </div>
+                </details>
+              ) : null}
             </article>
 
-            <aside>
-              <div
-                style={{
-                  borderTop: `3px solid ${T.ink}`,
-                  paddingTop: 14,
-                  marginBottom: 28,
-                }}
-              >
-                <div
-                  style={{
-                    fontFamily: "var(--sans)",
-                    fontSize: 10,
-                    letterSpacing: "0.22em",
-                    color: T.wine,
-                    fontWeight: 700,
-                    marginBottom: 16,
-                  }}
-                >
-                  INSIDE THIS ISSUE
+            <aside className="brief-aside">
+              <div className="brief-aside-inner">
+                <div className="brief-toc">
+                  <div className="brief-toc-label">INSIDE THIS ISSUE</div>
+                  <ol>
+                    {TOC.map((t, i) => (
+                      <li key={t.id}>
+                        <a href={`#${t.id}`}>
+                          <span>
+                            <span className="toc-no">{String(i + 1).padStart(2, "0")}</span>
+                            {t.label}
+                          </span>
+                          <span className="toc-count">{t.count}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
-                <ol
+                <a
+                  href={sitePath(PARTICIPATE_PATH)}
                   style={{
+                    display: "block",
+                    background: T.wine,
+                    color: T.paper,
+                    padding: "15px 18px",
+                    borderRadius: 6,
                     fontFamily: "var(--korean)",
-                    fontSize: 13,
-                    lineHeight: 1.8,
-                    color: T.ink2,
-                    paddingLeft: 18,
-                    margin: 0,
+                    fontWeight: 700,
+                    marginTop: 22,
                   }}
                 >
-                  {BRIEF_SECTIONS.map((section) => (
-                    <li key={section.id}>
-                      <a href={`#${section.id}`}>{section.label}</a>
-                    </li>
-                  ))}
-                  <li>
-                    <a href="#government">정부과제 · 지원</a>
-                  </li>
-                  <li>
-                    <a href="#events">AI 이벤트 · 컨퍼런스</a>
-                  </li>
-                </ol>
+                  이번 호 피드백 남기기 →
+                </a>
               </div>
-              <a
-                href={sitePath(PARTICIPATE_PATH)}
-                style={{
-                  display: "block",
-                  background: T.wine,
-                  color: T.paper,
-                  padding: "15px 18px",
-                  borderRadius: 6,
-                  fontFamily: "var(--korean)",
-                  fontWeight: 700,
-                }}
-              >
-                이번 호 피드백 남기기 →
-              </a>
             </aside>
           </div>
         </section>
@@ -312,181 +429,104 @@ export default function BriefPage() {
           className="brief-sections"
           style={{ padding: "22px 48px 8px", maxWidth: 1280, margin: "0 auto" }}
         >
-          {BRIEF_SECTIONS.map((section) => (
-            <section
-              id={section.id}
-              key={section.id}
-              className="brief-section-card"
-              style={{
-                margin: "28px 0",
-                padding: "26px 28px",
-                background: "#fff",
-                border: `1px solid ${T.rule}`,
-                borderRadius: 10,
-              }}
-            >
-              <div
+          {BRIEF_SECTIONS.map((section, si) => {
+            const intro = sectionIntro(section.narrative);
+            return (
+              <section
+                id={section.id}
+                key={section.id}
+                className="brief-section-card"
                 style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 20,
-                  alignItems: "baseline",
-                  marginBottom: 14,
+                  margin: "28px 0",
+                  padding: "26px 28px",
+                  background: "#fff",
+                  border: `1px solid ${T.rule}`,
+                  borderRadius: 10,
                 }}
               >
-                <h3
-                  style={{
-                    fontFamily: "var(--serif-display)",
-                    fontSize: 30,
-                    fontWeight: 500,
-                    fontStyle: "italic",
-                    margin: 0,
-                  }}
-                >
-                  {section.label}
-                </h3>
-                <span
-                  style={{
-                    fontFamily: "var(--mono)",
-                    fontSize: 10,
-                    color: T.wine,
-                    letterSpacing: "0.18em",
-                  }}
-                >
-                  {section.code}
-                </span>
-              </div>
-              <p style={{ color: T.ink2, lineHeight: 1.75, marginTop: 0 }}>
-                {section.narrative}
-              </p>
-              <div
-                className="brief-article-grid"
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(2, 1fr)",
-                  gap: 14,
-                  marginTop: 20,
-                }}
-              >
-                {section.articles.map((article, index) => (
-                  <a
-                    href={article.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    key={article.title}
-                    style={{
-                      border: `1px solid ${T.rule}`,
-                      borderRadius: 8,
-                      padding: "16px 18px",
-                      background: T.paper,
-                      minHeight: 132,
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontFamily: "var(--mono)",
-                        fontSize: 10,
-                        color: T.wine,
-                        marginBottom: 8,
-                      }}
-                    >
-                      {String(index + 1).padStart(2, "0")} · {article.source}
+                <div className="brief-section-head">
+                  <span className="brief-section-no">{String(si + 1).padStart(2, "0")}</span>
+                  <h3>{section.label}</h3>
+                  <span className="brief-section-code">
+                    {section.code} · {section.articles.length}건
+                  </span>
+                </div>
+                <div className="brief-section-intro">
+                  {intro.lead ? <p className="lead">{intro.lead}</p> : null}
+                  {intro.wrap ? <p className="wrap">{intro.wrap}</p> : null}
+                  {intro.signal.length > 0 ? (
+                    <div className="brief-signal">
+                      <b>SECTOR WATCH · 주간 신호</b>
+                      {intro.signal.join(" ")}
                     </div>
-                    <div
-                      style={{
-                        fontFamily: "var(--serif-display)",
-                        fontSize: 20,
-                        fontWeight: 600,
-                        lineHeight: 1.25,
-                        color: T.ink,
-                      }}
-                    >
-                      {article.title}
-                    </div>
-                    <p
-                      style={{
-                        fontSize: 13,
-                        lineHeight: 1.6,
-                        color: T.ink3,
-                        margin: "10px 0 0",
-                      }}
-                    >
-                      {article.desc}
-                    </p>
-                  </a>
-                ))}
-              </div>
-            </section>
-          ))}
+                  ) : null}
+                  {intro.middle.length > 0 ? (
+                    <details className="brief-more">
+                      <summary>섹션 요약 전체 보기</summary>
+                      <ul>
+                        {intro.middle.map((m) => (
+                          <li key={m}>{m}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
+                </div>
+                <div className="brief-article-grid">
+                  {section.articles.map((article, index) => (
+                    <ArticleCard key={article.title} article={article} index={index} />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </section>
 
         <section
           className="brief-sections"
           style={{ padding: "0 48px", maxWidth: 1280, margin: "0 auto" }}
         >
-          {SUPPORT_GROUPS.map((group) => (
-            <section
-              id={group.id}
-              key={group.id}
-              className="brief-section-card"
-              style={{
-                margin: "28px 0",
-                padding: "26px 28px",
-                background: T.paper2,
-                border: `1px solid ${T.rule}`,
-                borderRadius: 10,
-              }}
-            >
-              <h3
+          {SUPPORT_GROUPS.map((group) => {
+            const note = splitNarrative(group.note, 2);
+            return (
+              <section
+                id={group.id}
+                key={group.id}
+                className="brief-section-card"
                 style={{
-                  fontFamily: "var(--serif-display)",
-                  fontSize: 30,
-                  fontWeight: 500,
-                  fontStyle: "italic",
-                  margin: 0,
+                  margin: "28px 0",
+                  padding: "26px 28px",
+                  background: T.paper2,
+                  border: `1px solid ${T.rule}`,
+                  borderRadius: 10,
                 }}
               >
-                {group.title}
-              </h3>
-              <p style={{ color: T.ink2, lineHeight: 1.75 }}>{group.note}</p>
-              <div
-                className="brief-article-grid"
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(2, 1fr)",
-                  gap: 10,
-                }}
-              >
-                {group.items.map((item) => {
-                  const cardStyle = {
-                    background: "#fff",
-                    border: `1px solid ${T.rule}`,
-                    borderRadius: 8,
-                    padding: "13px 15px",
-                    fontSize: 13.5,
-                    color: T.ink2,
-                    display: "block",
-                  } as const;
-                  return item.href ? (
-                    <a
-                      key={item.title}
-                      href={item.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      style={cardStyle}
-                    >
-                      {item.title}
-                      <span style={{ color: T.wine, marginLeft: 6 }}>↗</span>
-                    </a>
-                  ) : (
-                    <div key={item.title} style={cardStyle}>
-                      {item.title}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+                <div className="brief-section-head">
+                  <h3>{group.title}</h3>
+                  <span className="brief-section-code">{group.items.length}건</span>
+                </div>
+                <div className="brief-section-intro">
+                  {note.lead ? <p className="wrap">{note.lead}</p> : null}
+                  {note.rest.length > 0 ? (
+                    <details className="brief-more">
+                      <summary>안내 더 보기</summary>
+                      {note.rest.map((para) => (
+                        <p key={para} className="wrap">
+                          {para}
+                        </p>
+                      ))}
+                    </details>
+                  ) : null}
+                </div>
+                <ul className="brief-support-list">
+                  {group.items.map((item) => (
+                    <li key={item.title}>
+                      <SupportCard item={item} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
 
           <section
             id="events"
@@ -499,54 +539,21 @@ export default function BriefPage() {
               borderRadius: 10,
             }}
           >
-            <h3
-              style={{
-                fontFamily: "var(--serif-display)",
-                fontSize: 30,
-                fontWeight: 500,
-                fontStyle: "italic",
-                margin: 0,
-              }}
-            >
-              AI 이벤트 · 컨퍼런스 · 학술회
-            </h3>
-            <div
-              className="brief-article-grid"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(4, 1fr)",
-                gap: 12,
-                marginTop: 20,
-              }}
-            >
+            <div className="brief-section-head">
+              <h3>AI 이벤트 · 컨퍼런스 · 학술회</h3>
+              <span className="brief-section-code">{EVENTS.length}건</span>
+            </div>
+            <div className="brief-event-grid">
               {EVENTS.map((event) => {
-                const cardStyle = {
-                  background: T.paper,
-                  border: `1px solid ${T.rule}`,
-                  borderRadius: 8,
-                  padding: "14px 15px",
-                  display: "block",
-                  color: "inherit",
-                } as const;
+                const title = event.title.replace(/^⏰\s*/, "");
                 const inner = (
                   <>
-                    <div
-                      style={{
-                        fontFamily: "var(--mono)",
-                        fontSize: 10,
-                        color: T.wine,
-                        marginBottom: 8,
-                      }}
-                    >
+                    <div className="brief-event-date">
                       {event.date} · {event.tag}
                       {event.link ? " ↗" : ""}
                     </div>
-                    <div style={{ fontWeight: 700, lineHeight: 1.45 }}>
-                      {event.title}
-                    </div>
-                    <div style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>
-                      {event.where}
-                    </div>
+                    <div className="brief-event-title">{title}</div>
+                    <div className="brief-event-where">{event.where}</div>
                   </>
                 );
                 const key = `${event.date}-${event.title}`;
@@ -556,12 +563,12 @@ export default function BriefPage() {
                     href={event.link}
                     target="_blank"
                     rel="noreferrer"
-                    style={cardStyle}
+                    className="brief-event-card"
                   >
                     {inner}
                   </a>
                 ) : (
-                  <div key={key} style={cardStyle}>
+                  <div key={key} className="brief-event-card">
                     {inner}
                   </div>
                 );
@@ -606,6 +613,7 @@ export default function BriefPage() {
         <section
           id="archive"
           style={{ padding: "0 48px 42px", maxWidth: 1280, margin: "0 auto" }}
+          className="brief-sections"
         >
           <h3
             style={{
@@ -632,17 +640,17 @@ export default function BriefPage() {
           >
             토픽별로 여러 호를 가로질러 보기 →
           </a>
-          <div style={{ display: "grid", gap: 10 }}>
+          <div style={{ display: "grid", gap: 0 }}>
             {BRIEF_ISSUES.map((issue) => (
               <a
                 href={sitePath(issue.path)}
                 key={issue.vol}
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "90px 120px 1fr 140px",
+                  gridTemplateColumns: "90px 110px minmax(0, 1fr) 200px",
                   gap: 16,
                   alignItems: "center",
-                  padding: "16px 0",
+                  padding: "14px 0",
                   borderBottom: `1px solid ${T.rule}`,
                 }}
                 className="archive-row"
@@ -653,9 +661,7 @@ export default function BriefPage() {
                 <span style={{ fontFamily: "var(--mono)", color: T.ink3, fontSize: 12 }}>
                   {issue.date}
                 </span>
-                <span style={{ fontFamily: "var(--serif-display)", fontSize: 20 }}>
-                  {issue.title}
-                </span>
+                <span className="archive-row-title">{shortTitle(issue.title)}</span>
                 <span style={{ color: T.ink3, fontSize: 12, textAlign: "right" }}>
                   {issue.tags.slice(0, 2).join(" · ")}
                 </span>
@@ -664,7 +670,10 @@ export default function BriefPage() {
           </div>
         </section>
 
-        <section style={{ padding: "0 48px 48px", maxWidth: 1280, margin: "0 auto" }}>
+        <section
+          className="brief-sections"
+          style={{ padding: "0 48px 48px", maxWidth: 1280, margin: "0 auto" }}
+        >
           <SubscribeCTA variant="panel" />
         </section>
       </main>
