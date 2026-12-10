@@ -545,14 +545,16 @@ export default function BriefPage() {
             </div>
             <div className="brief-event-grid">
               {EVENTS.map((event) => {
-                const title = event.title.replace(/^⏰\s*/, "");
+                const ev = parseSupportTitle(event.title);
                 const inner = (
                   <>
                     <div className="brief-event-date">
                       {event.date} · {event.tag}
                       {event.link ? " ↗" : ""}
                     </div>
-                    <div className="brief-event-title">{title}</div>
+                    <div className="brief-event-title">{ev.main}</div>
+                    {ev.sub ? <div className="brief-event-sub">{ev.sub}</div> : null}
+                    {ev.meta ? <div className="brief-event-meta">{ev.meta}</div> : null}
                     <div className="brief-event-where">{event.where}</div>
                   </>
                 );
